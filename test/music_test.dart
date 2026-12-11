@@ -89,5 +89,14 @@ void main(){
   final bass=p.events.first.where((e)=>e.type=='bass').toList();expect(bass.length,8);expect(bass[1].midi-bass[0].midi,12);
   expect(p.events[1].where((e)=>e.channel==3&&e.frame>(p.timeline[1].end-p.timeline[1].start)*.74).length,greaterThan(p.events[0].where((e)=>e.channel==3&&e.frame>(p.timeline[0].end-p.timeline[0].start)*.74).length));
  });
+ test('rack adds independent guitar and ambience and retains harmonic pitches',(){
+  final c=SessionConfig(bpm:120,beats:4,denominator:4,subdivision:1,bars:1,seed:1,key:0,pattern:patternFor('Rock'),chords:[const Chord(0,'')],accents:[2,1,1,1],band:true,rack:true,guitarInstrument:'mutedGuitar',padInstrument:'strings',guitarVol:0,padVol:.25);
+  final p=makeMusicPlan(c);final es=p.events.first;
+  expect(es.where((e)=>e.channel==7).every((e)=>e.type=='mutedGuitar'&&[0,4,7].contains(e.midi%12)),true);
+  expect(es.where((e)=>e.channel==7).length,12);expect(es.where((e)=>e.channel==8).length,3);
+  expect(es.where((e)=>e.channel==8).every((e)=>e.type=='strings'),true);
+  expect(mixGains(c)[7],0);expect(mixGains(c)[8],.25);expect(renderSession(c).wav.length,44+88200*2);
+ });
+
 }
 SessionConfig jamCfg({String tonality='Mayor',String mode='Fijo',bool chaosRhythm=false,int modEvery=4,int countIn=0,int fill=0,String kit='Studio',String bass='Auto',String keys='Acordes',double drums=.65})=>SessionConfig(bpm:120,beats:4,denominator:4,subdivision:1,bars:8,seed:17,key:0,pattern:patternFor('Rock'),chords:modalProgression(tonality,'Circular'),accents:[2,1,1,1],mode:mode,countIn:countIn,tonality:tonality,chaosRhythm:chaosRhythm,modulationEvery:modEvery,fillEvery:fill,kit:kit,bassStyle:bass,keysStyle:keys,drumsVol:drums,band:true);

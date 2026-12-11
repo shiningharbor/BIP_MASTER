@@ -87,14 +87,16 @@ const grooves=<String,List<List<int>>>{
 List<List<bool>> patternFor(String name)=>grooves[name]!.map((row)=>List.generate(16,row.contains)).toList();
 class SessionConfig {
   final int bpm, beats, denominator, subdivision, bars, seed, polyA, polyB, polyMeter, gapOn, gapOff, speedStep, speedEvery, maxBpm, countIn, key, mixedBeats;
-  final double swing, humanize, mute, ramp, clickVol, subVol, accentVol, drumsVol, bassVol, pianoVol;
+  final double swing, humanize, mute, ramp, clickVol, subVol, accentVol, drumsVol, bassVol, pianoVol, guitarVol, padVol;
+  final String bassInstrument, keysInstrument, guitarInstrument, padInstrument;
+  final bool rack;
   final String mode, sound, groove, tonality, bassStyle, keysStyle, kit;
   final int fillEvery, modulationEvery; final double intensity;
   final bool metronome, band, chaosRhythm;
   final List<int> accents;
   final List<List<bool>> pattern;
   final List<Chord> chords;
-  const SessionConfig({required this.bpm,required this.beats,required this.denominator,required this.subdivision,required this.bars,required this.seed,required this.key,required this.pattern,required this.chords,required this.accents,this.polyA=0,this.polyB=0,this.polyMeter=0,this.gapOn=0,this.gapOff=0,this.speedStep=0,this.speedEvery=4,this.maxBpm=400,this.countIn=0,this.mixedBeats=0,this.swing=0,this.humanize=0,this.mute=0,this.ramp=0,this.clickVol=.65,this.subVol=.3,this.accentVol=.9,this.drumsVol=.65,this.bassVol=.45,this.pianoVol=.3,this.mode='Fijo',this.sound='Digital',this.groove='Rock',this.tonality='Mayor',this.bassStyle='Auto',this.keysStyle='Acordes',this.kit='Studio',this.fillEvery=0,this.modulationEvery=4,this.intensity=.7,this.chaosRhythm=false,this.metronome=true,this.band=false});
+  const SessionConfig({required this.bpm,required this.beats,required this.denominator,required this.subdivision,required this.bars,required this.seed,required this.key,required this.pattern,required this.chords,required this.accents,this.polyA=0,this.polyB=0,this.polyMeter=0,this.gapOn=0,this.gapOff=0,this.speedStep=0,this.speedEvery=4,this.maxBpm=400,this.countIn=0,this.mixedBeats=0,this.swing=0,this.humanize=0,this.mute=0,this.ramp=0,this.clickVol=.65,this.subVol=.3,this.accentVol=.9,this.drumsVol=.65,this.bassVol=.45,this.pianoVol=.3,this.guitarVol=.4,this.padVol=.25,this.rack=false,this.bassInstrument='bass',this.keysInstrument='piano',this.guitarInstrument='guitar',this.padInstrument='pad',this.mode='Fijo',this.sound='Digital',this.groove='Rock',this.tonality='Mayor',this.bassStyle='Auto',this.keysStyle='Acordes',this.kit='Studio',this.fillEvery=0,this.modulationEvery=4,this.intensity=.7,this.chaosRhythm=false,this.metronome=true,this.band=false});
 }
 class BarInfo {
   final int start,end,key,bpm,beats;
@@ -147,7 +149,7 @@ class MusicPlan {
  final List<BarInfo> timeline;final List<List<MusicEvent>> events;
  const MusicPlan(this.timeline,this.events);
 }
-List<double> mixGains(SessionConfig c)=>[c.clickVol,c.subVol,c.accentVol,c.drumsVol,c.bassVol,c.pianoVol,1];
+List<double> mixGains(SessionConfig c)=>[c.clickVol,c.subVol,c.accentVol,c.drumsVol,c.bassVol,c.pianoVol,1,c.guitarVol,c.padVol];
 MusicPlan makeMusicPlan(SessionConfig c){
  final timeline=makeTimeline(c);final random=math.Random(c.seed+1);
  final events=List.generate(timeline.length,(_)=><MusicEvent>[]);
@@ -190,15 +192,29 @@ MusicPlan makeMusicPlan(SessionConfig c){
      for(var j=0;j<n;j++){
        if(style=='Sincopado'&&j%4==1)continue;
        final pitch=root+(style=='Octavas'&&j.isOdd?12:style=='Walking'?intervals[j%intervals.length]:style=='Corcheas'&&j%8==7?fifth:style=='Raíz y quinta'&&j%4==2?fifth:0);
-       add(event(b,j/n),'bass',pitch,(j.isEven ? 0.62 : 0.43)*(.75+c.intensity*.35),4,b);
+       add(event(b,j/n),c.rack?c.bassInstrument:'bass',pitch,(j.isEven ? 0.62 : 0.43)*(.75+c.intensity*.35),4,b);
      }
      final chord=b.chord.pitches(b.key);
      if(c.keysStyle=='Arpegio'){
-       for(var j=0;j<b.beats*2;j++){add(event(b,j/(b.beats*2)),'piano',chord[j%chord.length],.45,5,b);}
+       for(var j=0;j<b.beats*2;j++){add(event(b,j/(b.beats*2)),c.rack?c.keysInstrument:'piano',chord[j%chord.length],.45,5,b);}
      }else if(c.keysStyle=='Pad'){
-       for(final m in chord){add(event(b,0),'pad',m,.8/chord.length,5,b);}
+       for(final m in chord){add(event(b,0),c.rack?c.keysInstrument:'pad',m,.8/chord.length,5,b);}
      }else{
-       for(var j=0;j<b.beats;j+=c.keysStyle=='Contratiempo'?1:2){final f=(j+(c.keysStyle=='Contratiempo' ? 0.5 : 0))/b.beats;for(final m in chord){add(event(b,f),'piano',m,1/chord.length,5,b);}}
+       for(var j=0;j<b.beats;j+=c.keysStyle=='Contratiempo'?1:2){final f=(j+(c.keysStyle=='Contratiempo' ? 0.5 : 0))/b.beats;for(final m in chord){add(event(b,f),c.rack?c.keysInstrument:'piano',m,1/chord.length,5,b);}}
+     }
+     if(c.rack){
+       // Chord tones in a guitar-friendly register, with short staggered attacks.
+       final guitarChord=chord.take(4).map((n)=>n>=72?n-12:n).toList()..sort();
+       for(var j=0;j<b.beats;j++){
+         final off=(j+.5)/b.beats;
+         for(var k=0;k<guitarChord.length;k++){
+           final fraction=off+k*.012/b.beats;
+           add(event(b,fraction),c.guitarInstrument,guitarChord[k],.65/guitarChord.length,7,b);
+         }
+       }
+       for(final m in chord.take(4)){
+         add(event(b,0),c.padInstrument,m,.65/math.min(4,chord.length),8,b);
+       }
      }
    }
  }
@@ -213,7 +229,7 @@ RenderedSession renderSession(SessionConfig c){
  Float32List voice(String type,int midi){return cache.putIfAbsent('$type:$midi',(){
    final base=type.endsWith('V')||type.endsWith('E')?type.substring(0,type.length-1):type;
    final vintage=type.endsWith('V');final electro=type.endsWith('E');
-   final seconds=switch(base){'kick'=>.18,'snare'=>.13,'hat'=>.045,'open'=>.22,'clap'=>.11,'perc'=>.12,'bass'=>.27,'piano'=>.38,'pad'=>1.8,_=>.035};
+   final seconds=switch(base){'kick'=>.18,'snare'=>.13,'hat'=>.045,'open'=>.22,'clap'=>.11,'perc'=>.12,'bass'||'bassPicked'=>.27,'piano'||'epiano'=>.38,'pad'||'strings'=>1.8,'guitar'||'mutedGuitar'=>.35,_=>.035};
    final out=Float32List((sampleRate*seconds).round());final f=hz(midi);final noise=math.Random(17+midi+type.length);
    for(var n=0;n<out.length;n++){
      final t=n/sampleRate;final phase=2*math.pi*f*t;final r=noise.nextDouble()*2-1;final attack=math.min(1.0,n/45);final tail=math.min(1.0,(out.length-n)/100);
@@ -223,9 +239,10 @@ RenderedSession renderSession(SessionConfig c){
        'hat'||'open'=>r*math.sin(2*math.pi*7900*t)*math.exp(-t*(base=='hat'?95:24)),
        'clap'=>r*math.exp(-t*44)*(.65+.35*math.sin(2*math.pi*53*t)),
        'perc'=>math.sin(2*math.pi*510*t)*math.exp(-t*47),
-       'bass'=>(math.sin(phase)+.22*math.sin(phase*2))*math.exp(-t*9),
-       'pad'=>(math.sin(phase)+.2*math.sin(phase*2))*math.min(1.0,t*8)*math.exp(-t*1.8),
-       'piano'=>(math.sin(phase)+.28*math.sin(phase*2)+.12*math.sin(phase*3))*math.exp(-t*7),
+       'bass'||'bassPicked'=>(math.sin(phase)+.22*math.sin(phase*2))*math.exp(-t*9),
+       'pad'||'strings'=>(math.sin(phase)+.2*math.sin(phase*2))*math.min(1.0,t*8)*math.exp(-t*1.8),
+       'piano'||'epiano'=>(math.sin(phase)+.28*math.sin(phase*2)+.12*math.sin(phase*3))*math.exp(-t*7),
+       'guitar'||'mutedGuitar'=>(math.sin(phase)+.35*math.sin(2*phase)+.15*math.sin(3*phase))*math.exp(-t*(base=='mutedGuitar'?20:9)),
        'Madera'=>(math.sin(phase)+.35*math.sin(phase*2.8))*math.exp(-t*130),
        'Suave'=>math.sin(phase)*math.exp(-t*85),
        _=>math.sin(phase)*math.exp(-t*115),

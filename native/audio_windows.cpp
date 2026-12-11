@@ -59,7 +59,7 @@ class Output {
      if(b.frames<1||events<0||events>4096||k+events*5>n)return false;
      for(int j=0;j<events;j++){
        int frame=static_cast<int>(d[k++]),type=static_cast<int>(d[k++]),midi=static_cast<int>(d[k++]),channel=static_cast<int>(d[k++]);float strength=static_cast<float>(d[k++]);
-       if(frame<0||frame>=b.frames||type<0||type>23||midi<0||midi>127||channel<0||channel>6||!std::isfinite(strength)||strength<0||strength>2)return false;
+       if(frame<0||frame>=b.frames||type<0||type>28||midi<0||midi>127||channel<0||channel>8||!std::isfinite(strength)||strength<0||strength>2)return false;
        b.events.push_back({frame,channel,strength,bank_.get(type,midi)});
      }
      std::stable_sort(b.events.begin(),b.events.end(),[](const tf::Event& a,const tf::Event& b){return a.frame<b.frame;});p.bars.push_back(std::move(b));
@@ -67,7 +67,7 @@ class Output {
    if(k!=n)return false;
    std::lock_guard<std::mutex> lock(mutex_);core_.repeat(repeat!=0);core_.update(std::move(p));pos_=core_.position();return true;
  }
- void gains(double a,double b,double c,double d,double e,double f){std::lock_guard<std::mutex> lock(mutex_);core_.gains({static_cast<float>(a),static_cast<float>(b),static_cast<float>(c),static_cast<float>(d),static_cast<float>(e),static_cast<float>(f),1.f});}
+ void gains(double a,double b,double c,double d,double e,double f,double g,double h){std::lock_guard<std::mutex> lock(mutex_);core_.gains({static_cast<float>(a),static_cast<float>(b),static_cast<float>(c),static_cast<float>(d),static_cast<float>(e),static_cast<float>(f),1.f,static_cast<float>(g),static_cast<float>(h)});}
  void repeat(int v){std::lock_guard<std::mutex> lock(mutex_);core_.repeat(v!=0);}
  int start(){
    stop();event_=CreateEventW(nullptr,FALSE,FALSE,nullptr);if(!event_)return -1;
@@ -90,7 +90,8 @@ Output& out(){static Output* instance=new Output();return *instance;}
 API double* tf_alloc(int n){if(n<1||n>2000000)return nullptr;return new(std::nothrow) double[n];}
 API void tf_free(double* p){delete[] p;}
 API int tf_plan(const double* p,int n,int repeat){try{return out().plan(p,n,repeat)?0:-1;}catch(...){return -2;}}
-API void tf_gains(double a,double b,double c,double d,double e,double f){out().gains(a,b,c,d,e,f);}
+API int tf_version(){return 4;}
+API void tf_gains_rack(double a,double b,double c,double d,double e,double f,double g,double h){out().gains(a,b,c,d,e,f,g,h);}
 API void tf_repeat(int v){out().repeat(v);}
 API int tf_start(){try{return out().start();}catch(...){return -99;}}
 API void tf_stop(){out().stop();}

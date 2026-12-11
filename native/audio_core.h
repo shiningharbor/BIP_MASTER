@@ -25,21 +25,32 @@ class Bank {
     auto key = std::make_pair(type,midi);
     auto it = cache_.find(key); if(it!=cache_.end())return it->second;
     // Optional real samples; a missing or invalid file retains the internal instrument.
-    if(!directory_.empty()&&type>=0&&type<=20){
+    if(!directory_.empty()){
       static const char* names[]={"kick","snare","hat","open","clap","perc"};
       static const char* kits[]={"studio","vintage","electro"};
       std::vector<float> real;
-      if(type<18){real=readWav(directory_/kits[type/6]/(std::string(names[type%6])+".wav"));}
-      else{
-        const std::string name=type==18?"bass":type==19?"piano":"pad";
-        const int reference=type==18?45:60;
-        real=readWav(directory_/(name+"_"+std::to_string(midi)+".wav"));
-        if(real.empty()&&std::abs(midi-reference)<=24)real=readWav(directory_/(name+"_"+std::to_string(reference)+".wav"),std::pow(2.0,(midi-reference)/12.0));
+      if(type>=0&&type<18){
+        real=readWav(directory_/kits[type/6]/(std::string(names[type%6])+".wav"));
+        if(real.empty())real=readWav(directory_/"lite"/kits[type/6]/(std::string(names[type%6])+".wav"));
+      }else if(type>=18&&type<=28&&!(type>=21&&type<=23)){
+        const std::string name=type==18?"bass":type==19?"piano":type==20?"pad":type==24?"guitar":type==25?"bassPicked":type==26?"epiano":type==27?"mutedGuitar":"strings";
+        const int reference=(type==18||type==25)?45:60;
+        auto file=[&](const std::filesystem::path& dir,int note){return dir/(name+"_"+std::to_string(note)+".wav");};
+        real=readWav(file(directory_,midi));
+        if(real.empty()&&std::abs(midi-reference)<=24)real=readWav(file(directory_,reference),std::pow(2.0,(midi-reference)/12.0));
+        if(real.empty()){
+          for(int distance=0;distance<=12&&real.empty();++distance){
+            for(int note:{midi-distance,midi+distance}){
+              real=readWav(file(directory_/"lite",note),std::pow(2.0,(midi-note)/12.0));
+              if(!real.empty())break;
+            }
+          }
+        }
       }
       if(!real.empty()){auto data=std::make_shared<const std::vector<float>>(std::move(real));cache_.emplace(key,data);return data;}
     }
     const int base=type<18?type%6:type, kit=type<18?type/6:0;
-    const double duration = base==0?.18:base==1?.13:base==2?.045:base==3?.22:base==4?.11:base==5?.12:base==18?.27:base==19?.38:base==20?1.8:.042;
+    const double duration = base==0?.18:base==1?.13:base==2?.045:base==3?.22:base==4?.11:base==5?.12:base==18?.27:base==19?.38:(base==20||base==28)?1.8:(base==24||base==27)? .35:base==25?.27:base==26?.38:.042;
     auto data=std::make_shared<std::vector<float>>(static_cast<size_t>(rate*duration));
     uint32_t noise=0x1234567u+static_cast<uint32_t>(type*131+midi*17);
     const double f=440*std::pow(2.0,(midi-69)/12.0); 
@@ -54,9 +65,10 @@ class Bank {
        case 2: case 3: x=r*std::sin(2*pi*7900*t)*std::exp(-(base==2?95:24)*t);break;
        case 4: x=r*std::exp(-44*t)*(.65+.35*std::sin(2*pi*53*t));break;
        case 5: x=std::sin(2*pi*510*t)*std::exp(-47*t);break;
-       case 18: x=(std::sin(p)+.22*std::sin(2*p))*std::exp(-9*t);break;
-       case 19: x=(std::sin(p)+.28*std::sin(2*p)+.12*std::sin(3*p))*std::exp(-7*t);break;
-       case 20: x=(std::sin(p)+.2*std::sin(2*p))*std::min(1.0,t*8)*std::exp(-1.8*t);break;
+       case 25: case 18: x=(std::sin(p)+.22*std::sin(2*p))*std::exp(-9*t);break;
+       case 26: case 19: x=(std::sin(p)+.28*std::sin(2*p)+.12*std::sin(3*p))*std::exp(-7*t);break;
+       case 28: case 20: x=(std::sin(p)+.2*std::sin(2*p))*std::min(1.0,t*8)*std::exp(-1.8*t);break;
+       case 24: case 27: x=(std::sin(p)+.35*std::sin(2*p)+.15*std::sin(3*p))*std::exp(-(base==27?20:9)*t);break;
        case 22: x=(std::sin(p)+.35*std::sin(p*2.8))*std::exp(-130*t);break;
        case 23: x=std::sin(p)*std::exp(-85*t);break;
        default:x=std::sin(p)*std::exp(-115*t);break;
@@ -74,7 +86,7 @@ struct Voice { Sample sample; size_t frame=0; int channel=0; float strength=0; i
 class Engine {
  Plan plan_; bool repeat_=true, finished_=true; size_t bar_=0,cursor_=0; int frame_=0;
  std::array<Voice,128> voices_{};
- std::array<float,7> gain_{}, target_{};
+ std::array<float,9> gain_{}, target_{};
  float limiter_=1.f;
  void trigger(const Event& e){
    // Bass is monophonic: fade the old note instead of layering bass tails.
@@ -85,7 +97,7 @@ class Engine {
  }
  void nextBar(){
    // Release melodic notes at chord boundaries; percussion can ring through.
-   for(auto& v:voices_)if(v.sample&&v.channel>=4&&v.channel<=5&&v.release<0)v.release=220;
+   for(auto& v:voices_)if(v.sample&&(v.channel==4||v.channel==5||v.channel==7||v.channel==8)&&v.release<0)v.release=220;
    frame_=0;cursor_=0;++bar_;
    if(bar_>=plan_.bars.size()){
      if(repeat_)bar_=static_cast<size_t>(plan_.intro);
@@ -94,7 +106,7 @@ class Engine {
  }
  public:
  Engine(){gain_.fill(1);target_.fill(1);}
- void gains(const std::array<float,7>& a){for(size_t i=0;i<a.size();++i)target_[i]=std::isfinite(a[i])?std::clamp(a[i],0.f,1.f):0.f;}
+ void gains(const std::array<float,9>& a){for(size_t i=0;i<a.size();++i)target_[i]=std::isfinite(a[i])?std::clamp(a[i],0.f,1.f):0.f;}
  void repeat(bool v){repeat_=v;}
  bool finished()const{return finished_;}
  double position()const {return plan_.bars.empty()?0:static_cast<double>(bar_)+static_cast<double>(frame_)/plan_.bars[bar_].frames;}
@@ -118,7 +130,7 @@ class Engine {
      for(auto& v:voices_)if(v.sample){
        if(v.frame>=v.sample->size()||v.release==0){v.sample.reset();continue;}
        const float release=v.release<0?1.f:v.release--/220.f;
-       const float channelTrim=v.channel<=2?.65f:v.channel==5?.85f:1.f;
+       const float channelTrim=v.channel<=2?.65f:v.channel==5?.85f:v.channel==7?.72f:v.channel==8?.65f:1.f;
        x+=(*v.sample)[v.frame++]*v.strength*gain_[static_cast<size_t>(v.channel)]*release*channelTrim;
      }
      // Linear mix with channel headroom. Peak protection acts only above ceiling.

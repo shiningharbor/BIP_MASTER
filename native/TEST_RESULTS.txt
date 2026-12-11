@@ -3,9 +3,12 @@ PASS loop skips count-in
 PASS finite session completes
 PASS channel mute at playback start
 PASS volume changes without reloading plan
-PASS 24 native synth voices finite and cached
+PASS 29 native synth voices finite and cached
 PASS linear low-level mix
 PASS peak protection under 100 overlapping voices
 PASS WAV stereo downmix, resample, pitch and fades
 PASS real sample lookup and missing-file fallback
-10 native core checks passed
+PASS guitar and ambience independent gains
+11 native core checks passed
+0:25136 6:25136 12:25136 18:19603 19:44442 20:87190 24:24143 25:19535 26:44436 27:14897 28:87413 
+PASS loaded compact WAV banks
