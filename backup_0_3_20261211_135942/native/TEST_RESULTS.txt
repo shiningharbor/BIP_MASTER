@@ -1,0 +1,7 @@
+PASS tempo change preserves phase and next event
+PASS loop skips count-in
+PASS finite session completes
+PASS channel mute at playback start
+PASS volume changes without reloading plan
+PASS 24 native synth voices finite and cached
+6 native core checks passed
